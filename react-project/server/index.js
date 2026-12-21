@@ -1,12 +1,4 @@
-/**
- * NovaShop API - DELIBERATELY VULNERABLE sample server.
- *
- * Every weakness below is intentional and documented in ../VULNERABILITIES.md.
- * This file exists so a dependency scanner can be tested against code that
- * genuinely CALLS the vulnerable functions, not just lists them in package.json.
- *
- * NEVER deploy this. NEVER copy these patterns into real code.
- */
+/** NovaShop API. Configuration comes from the environment, see ../.env.example. */
 
 import express from "express";
 import _ from "lodash";
@@ -21,26 +13,22 @@ import nodemailer from "nodemailer";
 import pg from "pg";
 import crypto from "node:crypto";
 
-// ---------------------------------------------------------------------------
-// Module start-up. minimist() is called here, at module scope, so its call
-// chain begins at "service start-up" rather than at an HTTP route.
-// ---------------------------------------------------------------------------
 const argv = minimist(process.argv.slice(2));
-const PORT = argv.port || 4000;
+const PORT = argv.port || process.env.PORT || 4000;
 
-// Hard-coded credential - secret scanning should flag this line.
-const JWT_SECRET = "s3cr3t_dev_signing_key_do_not_ship_2024";
+const requireEnv = (name) => {
+  if (!process.env[name]) throw new Error(`${name} must be set`);
+  return process.env[name];
+};
+const JWT_SECRET = requireEnv("JWT_SECRET");
 
-/**
- * nodemailer is imported and a transport is built, but sendMail() - the
- * vulnerable symbol - is never called. Expected verdict: "imported, not called".
- */
-const mailer = nodemailer.createTransport({ host: "smtp.internal", port: 25 });
+const mailer = nodemailer.createTransport({ host: process.env.SMTP_HOST || "smtp.internal", port: 25 });
 
-const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL || "postgres://nova:nova@db:5432/nova" });
+const pool = new pg.Pool({ connectionString: requireEnv("DATABASE_URL") });
 
 const app = express();
-app.use(express.json());
+app.disable("x-powered-by");
+app.use(express.json({ limit: "10kb" }));
 
 const DEFAULT_PREFS = { theme: "light", locale: "en-GB", notifications: { email: true, sms: false } };
 const FETCH_ALLOWLIST = (process.env.FETCH_ALLOWLIST || "").split(",").filter(Boolean);
@@ -62,10 +50,6 @@ function isAllowedUrl(value) {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Auth middleware. jwt.verify() is the vulnerable symbol for jsonwebtoken,
-// and it is called with no `algorithms` allow-list.
-// ---------------------------------------------------------------------------
 function requireAuth(req, res, next) {
   const token = String(req.headers.authorization || "").replace("Bearer ", "");
   try {
@@ -75,11 +59,6 @@ function requireAuth(req, res, next) {
     res.status(401).json({ error: "invalid token" });
   }
 }
-
-// ---------------------------------------------------------------------------
-// Handlers. Each is a NAMED function referenced by a route registration below,
-// so a reachability engine can draw route -> handler -> vulnerable call.
-// ---------------------------------------------------------------------------
 
 /** Only allow-listed preference keys from req.body are merged into the defaults. */
 function savePreferences(req, res) {
@@ -96,7 +75,7 @@ function getProfile(req, res) {
 function fetchRemote(req, res) {
   if (!isAllowedUrl(req.query.url)) return res.status(400).json({ error: "url not allowed" });
   axios
-    .get(req.query.url, { maxRedirects: 0 })
+    .get(req.query.url, { maxRedirects: 0, timeout: 5000, maxContentLength: 1e6 })
     .then((r) => res.json({ status: r.status, bytes: String(r.data).length }))
     .catch(() => res.status(502).json({ error: "upstream failed" }));
 }
@@ -122,32 +101,24 @@ function restoreSession(req, res) {
 
 /** qs query parsing + parameterized SQL. */
 function searchCatalog(req, res) {
-  const params = qs.parse(req.url.split("?")[1] || "");
+  const params = qs.parse(req.url.split("?")[1] || "", { depth: 1, parameterLimit: 20 });
   pool
     .query("SELECT id, name, price FROM products WHERE name LIKE $1", ["%" + String(params.q ?? "") + "%"])
     .then((r) => res.json(r.rows))
     .catch(() => res.json([]));
 }
 
-/** Weak hash used as a signature. */
+/** HMAC-SHA256 signature of the user id. */
 function legacyToken(req, res) {
-  const sig = crypto.createHash("md5").update(String(req.query.userId)).digest("hex");
+  const sig = crypto.createHmac("sha256", JWT_SECRET).update(String(req.query.userId)).digest("hex");
   res.json({ userId: req.query.userId, sig });
 }
 
-/**
- * handlebars is imported and used, but only for escapeExpression().
- * The vulnerable symbols (compile / precompile / template) are never called,
- * so this package should be triaged as "imported, not called" - NOT actionable.
- */
+
 function escapeLabel(label) {
   return Handlebars.escapeExpression(String(label || "guest"));
 }
 
-// ---------------------------------------------------------------------------
-// Route table. One registration per line, named handlers, so the entry points
-// are unambiguous.
-// ---------------------------------------------------------------------------
 app.post("/api/preferences", savePreferences);
 app.get("/api/profile", requireAuth, getProfile);
 app.get("/api/fetch", requireAuth, fetchRemote);
@@ -157,6 +128,6 @@ app.get("/api/search", searchCatalog);
 app.get("/api/legacy-token", legacyToken);
 
 app.listen(PORT, () => {
-  console.log("NovaShop API (VULNERABLE SAMPLE) listening on http://localhost:" + PORT);
+  console.log("NovaShop API listening on http://localhost:" + PORT);
   console.log("mail transport ready:", Boolean(mailer));
 });

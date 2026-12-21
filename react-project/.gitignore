@@ -1,5 +1,6 @@
 node_modules/
+.env
 dist/
 .DS_Store
-# audit-report.json and package-lock.json are COMMITTED on purpose:
-# the lockfile pins the vulnerable tree, the audit report is the baseline.
+# audit-report.json and package-lock.json are committed: the lockfile pins the
+# audited tree, the audit report is the baseline.

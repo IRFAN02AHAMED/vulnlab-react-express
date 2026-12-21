@@ -1,0 +1,28 @@
+# Topology metadata. BlastRadius reads this file to work out how exposed each
+# service is and what data an attacker would reach after compromising it.
+services:
+  vulnerable-react-sample:
+    build: .
+    ports:
+      - "4000:4000"
+    labels:
+      blastradius.exposure: public
+      blastradius.criticality: critical
+      blastradius.owner: storefront-team
+    environment:
+      DATABASE_URL: postgres://nova:nova@db:5432/nova
+    depends_on:
+      - db
+      - cache
+
+  db:
+    image: postgres:13
+    labels:
+      blastradius.kind: datastore
+      blastradius.data: PII,credentials,PCI
+
+  cache:
+    image: redis:6
+    labels:
+      blastradius.kind: datastore
+      blastradius.data: sessions,PII

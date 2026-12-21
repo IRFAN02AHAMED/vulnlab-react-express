@@ -1,54 +1,27 @@
 /**
- * Client-side rendering helpers - DELIBERATELY VULNERABLE.
+ * Client-side rendering helpers.
  *
- * These are browser-side sinks: the attack vector is a crafted URL sent to a
- * victim, not a request to the API. Everything here is rendered into the page
- * with dangerouslySetInnerHTML by App.jsx.
- *
- * The calls are invoked once at module scope so a reachability engine can
- * anchor them to a "service start-up" entry point. A React component body is
- * never called by traceable code, so a sink hidden inside one would not chain.
+ * Templates are fixed; query-string values are only ever passed as data, and
+ * every result is sanitized with DOMPurify before App.jsx injects it.
  */
 
 import Handlebars from "handlebars";
 import _ from "lodash";
-import marked from "marked";
+import { marked } from "marked";
+import DOMPurify from "dompurify";
 
-// Attacker-controlled input: everything below comes from the query string.
 const params = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search);
+const user = params.get("user") || "guest";
 
-/**
- * handlebars template injection.
- * The template SOURCE is attacker-controlled, not just the data passed to it.
- * On handlebars 4.7.6 this reaches prototype-pollution and AST-confusion bugs.
- */
-export function compileBanner(source) {
-  const template = Handlebars.compile(source);
-  return template({ user: params.get("user") || "guest" });
-}
+const sanitize = (html) => DOMPurify.sanitize(html);
 
-/**
- * lodash template injection.
- * The lodash template compiler turns its input into executable JavaScript at
- * runtime, so an attacker-supplied template is code execution in the page.
- */
-export function compileLabel(source) {
-  const render = _.template(source);
-  return render({ user: params.get("user") || "guest" });
-}
+const bannerTemplate = Handlebars.compile("<p>{{message}}, {{user}}</p>");
+const labelTemplate = _.template("<span><%- message %> <%- user %></span>");
 
-/**
- * marked XSS.
- * marked 0.3.6 does not sanitise data: URIs, and the output goes straight
- * into innerHTML without DOMPurify.
- */
-export function renderMarkdown(source) {
-  return marked(source);
-}
+export const compileBanner = (message) => sanitize(bannerTemplate({ message, user }));
+export const compileLabel = (message) => sanitize(labelTemplate({ message, user }));
+export const renderMarkdown = (source) => sanitize(marked.parse(source));
 
-// ---------------------------------------------------------------------------
-// Module scope: these run on page load, so the entry point is "start-up".
-// ---------------------------------------------------------------------------
-export const BANNER_HTML = compileBanner(params.get("banner") || "<p>Welcome back, {{user}}</p>");
-export const LABEL_HTML = compileLabel(params.get("label") || "<span>Signed in as <%= user %></span>");
+export const BANNER_HTML = compileBanner(params.get("banner") || "Welcome back");
+export const LABEL_HTML = compileLabel(params.get("label") || "Signed in as");
 export const NOTES_HTML = renderMarkdown(params.get("notes") || "_No release notes._");

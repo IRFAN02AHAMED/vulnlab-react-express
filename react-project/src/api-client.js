@@ -1,49 +1,41 @@
 /**
- * Browser-side axios client - DELIBERATELY VULNERABLE.
+ * Browser-side axios client.
  *
- * The server's axios usage (server/index.js) is the SSRF example: the server
- * fetches a URL the caller chose. This file is the *browser* half of the same
- * package, where the risk is different:
- *
- *   - axios 0.21.0's mergeConfig has prototype-pollution gadgets, and the
- *     request config here is built from attacker-controllable query-string
- *     values, so a crafted link can tamper with every later request;
- *   - withCredentials sends the session cookie to whatever host the merged
- *     config ends up pointing at, including a redirect target;
- *   - the XSRF token is attached by the same config path, so it leaks too.
- *
- * Same package, same version, two entry points, one upgrade fixes both.
- *
- * Calls run at module scope so they anchor to a "service start-up" entry point.
+ * The feed target must be a same-origin path and only an allow-listed set of
+ * request options can come from the URL.
  */
 
 import axios from "axios";
 
 const params = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search);
+const DEFAULT_FEED = "/api/search?q=new";
 
-/** Request options taken straight from the URL and merged into the axios config. */
+function isSameOrigin(target) {
+  try {
+    return new URL(target, window.location.origin).origin === window.location.origin;
+  } catch {
+    return false;
+  }
+}
+
+/** Only `timeout` (milliseconds, capped) is accepted from the `opts` query value. */
 function requestOptions() {
   try {
-    return JSON.parse(params.get("opts") || "{}");
+    const { timeout } = JSON.parse(params.get("opts") || "{}");
+    return Number.isFinite(timeout) ? { timeout: Math.min(Math.max(timeout, 0), 30000) } : {};
   } catch {
     return {};
   }
 }
 
-/** Caller-controlled target + caller-controlled config + credentials attached. */
 export function loadFeed(target) {
-  const options = requestOptions();
-  return axios.get(target, { withCredentials: true, xsrfCookieName: "XSRF-TOKEN", ...options });
+  const url = isSameOrigin(target) ? target : DEFAULT_FEED;
+  return axios.get(url, { withCredentials: true, xsrfCookieName: "XSRF-TOKEN", ...requestOptions() });
 }
 
-/** Second call site: a POST whose config comes from the same polluted source. */
 export function sendTelemetry(payload) {
-  const options = requestOptions();
-  return axios.post("/api/preferences", payload, { withCredentials: true, ...options });
+  return axios.post("/api/preferences", payload, { withCredentials: true, ...requestOptions() });
 }
 
-// ---------------------------------------------------------------------------
-// Module scope: both run on page load.
-// ---------------------------------------------------------------------------
-export const FEED = loadFeed(params.get("feed") || "/api/search?q=new").catch(() => null);
+export const FEED = loadFeed(params.get("feed") || DEFAULT_FEED).catch(() => null);
 export const TELEMETRY = sendTelemetry({ loadedAt: Date.now() }).catch(() => null);

@@ -2,17 +2,13 @@ import { useEffect, useState } from "react";
 import { BANNER_HTML, LABEL_HTML, NOTES_HTML } from "./preview.js";
 import { FEED } from "./api-client.js";
 
-/**
- * Minimal UI that exercises the vulnerable API endpoints in ../server/index.js.
- * The React layer itself is intentionally plain - the point of this sample is
- * the server's third-party package usage, not front-end code quality.
- */
+/** Minimal UI that exercises the API endpoints in ../server/index.js. */
 
 const ENDPOINTS = [
   {
     key: "preferences",
     title: "Save preferences",
-    blurb: "POST /api/preferences - merges your JSON into defaults with lodash.merge()",
+    blurb: "POST /api/preferences - merges the allowed keys of your JSON into the defaults",
     method: "POST",
     url: "/api/preferences",
     placeholder: '{"theme":"dark"}',
@@ -21,7 +17,7 @@ const ENDPOINTS = [
   {
     key: "search",
     title: "Search catalog",
-    blurb: "GET /api/search - parses the query string with qs.parse(), then builds SQL",
+    blurb: "GET /api/search - parses the query string with qs.parse(), then runs a parameterized query",
     method: "GET",
     url: (v) => `/api/search?q=${encodeURIComponent(v)}`,
     placeholder: "laptop",
@@ -29,7 +25,7 @@ const ENDPOINTS = [
   {
     key: "session",
     title: "Restore session",
-    blurb: "GET /api/session - base64 payload passed to node-serialize unserialize()",
+    blurb: "GET /api/session - base64 JSON payload restored as the session",
     method: "GET",
     url: (v) => `/api/session?s=${encodeURIComponent(v)}`,
     placeholder: "eyJ1c2VyIjoiYWRhIn0=",
@@ -37,11 +33,11 @@ const ENDPOINTS = [
   {
     key: "render",
     title: "Render template",
-    blurb: "POST /api/render - request body is used as the ejs template source",
+    blurb: "POST /api/render - request body supplies the name rendered into a fixed ejs template",
     method: "POST",
     url: "/api/render",
-    placeholder: "<p>Hello <%= user.name %></p>",
-    body: (v) => JSON.stringify({ template: v }),
+    placeholder: "Ada",
+    body: (v) => JSON.stringify({ name: v }),
   },
 ];
 
@@ -97,25 +93,21 @@ export default function App() {
     <div className="wrap">
       <h1>NovaShop</h1>
       <p className="sub">Sample storefront used to test dependency vulnerability scanning.</p>
-      <div className="warn">
-        <strong>Deliberately vulnerable.</strong> Every dependency here is pinned to an old, known-vulnerable version.
-        Run it locally only. Never deploy it, never expose it to a network.
-      </div>
 
       <div className="card">
         <h2>Feed (browser-side axios)</h2>
         <p>
-          Loaded on page start by <code>src/api-client.js</code> with <code>axios@0.21.0</code>. Request target and
-          config both come from the URL — try <code>?feed=</code> and <code>?opts=</code>.
+          Loaded on page start by <code>src/api-client.js</code>. The target must be a same-origin path
+          (<code>?feed=</code>); only <code>timeout</code> is read from <code>?opts=</code>.
         </p>
         <FeedStatus />
       </div>
 
-      {/* Browser-side sinks. All three render attacker-controllable HTML. */}
+      {/* All three values are sanitized in preview.js before they reach here. */}
       <div className="card">
         <h2>Client-side rendering</h2>
         <p>
-          Rendered on page load from the query string — try <code>?banner=</code>, <code>?label=</code> or{" "}
+          Rendered on page load from fixed templates — try <code>?banner=</code>, <code>?label=</code> or{" "}
           <code>?notes=</code>. See <code>src/preview.js</code>.
         </p>
         <div className="preview" dangerouslySetInnerHTML={{ __html: BANNER_HTML }} />

@@ -1,10 +1,10 @@
-# Known vulnerabilities in this sample
+# Vulnerabilities in this sample
 
-Every weakness in this project is **deliberate**. This file is the answer key: it lists what was
-planted, where, and what a dependency scanner is expected to say about it.
+The original fixture (`prod`/`main`) contained deliberate weaknesses. This file is the answer key for
+that fixture: what was planted, where, and what a dependency scanner was expected to say.
 
-> ⚠️ **Do not deploy this application. Do not run `npm audit fix`.** Both would invalidate the
-> test. The pinned versions and the committed `package-lock.json` *are* the fixture.
+> **Branch note:** sections 1-8 describe the original fixture on `prod`/`main`. This branch is `dev`
+> (no known vulnerabilities): every item is fixed, see section 9.
 
 ---
 
@@ -252,3 +252,50 @@ npm run dev       # UI on http://localhost:5173 (proxies /api to the server)
 
 The UI has a button per vulnerable endpoint so you can see the code paths execute. Bind to
 localhost only. Do not expose this to a network.
+
+---
+
+## 9. Status on the `dev` branch (no known vulnerabilities)
+
+`npm audit`: **0 vulnerabilities** (was 5 critical, 11 high, 1 moderate, 3 low on `prod`/`main`).
+The BlastRadius scan of this branch reports 0 findings.
+
+### Code fixes
+
+| Item | Fix |
+|---|---|
+| `node-serialize` `unserialize()` RCE (`GET /api/session`) | Package removed; `JSON.parse` of the payload, must be a plain object |
+| `ejs.render()` of a request-supplied template (`POST /api/render`) | Fixed server-side template; the request only supplies an escaped `name` |
+| `lodash.merge()` prototype pollution (`POST /api/preferences`) | Only the known preference keys are merged |
+| `jwt.verify()` without `algorithms` | `algorithms: ["HS256"]` on jsonwebtoken 9 |
+| SQL built from user input (`GET /api/search`) | Parameterized query; `qs.parse` limited to depth 1 and 20 parameters |
+| SSRF via `axios.get(req.query.url)` (`GET /api/fetch`) | Host allow-list (`FETCH_ALLOWLIST`), http(s) only, no redirects, timeout and size cap |
+| Hard-coded `JWT_SECRET` and database credentials | Read from the environment (`.env.example`); the server refuses to start without them; `docker-compose.yml` takes them from `.env` |
+| MD5 signature (`GET /api/legacy-token`) | HMAC-SHA256 |
+| `dangerouslySetInnerHTML` XSS (`src/preview.js`) | Fixed Handlebars and lodash templates; query values are data, output sanitized with DOMPurify |
+| Browser-side axios config from the URL (`src/api-client.js`) | Same-origin feed path only; only a capped `timeout` is read from `?opts=` |
+| Unused `serialize-javascript` | Removed |
+
+### Libraries
+
+| Package | From | To |
+|---|---|---|
+| axios | 0.21.0 | 1.22.0 |
+| ejs | 3.1.6 | 7.0.2 |
+| express | 4.17.1 | 5.3.0 |
+| handlebars | 4.7.6 | 4.7.10 |
+| jsonwebtoken | 8.5.1 | 9.0.3 |
+| lodash | 4.17.15 | 4.18.1 |
+| marked | 0.3.6 | 18.4.2 |
+| minimist | 1.2.5 | 1.2.8 |
+| moment | 2.29.1 | 2.31.0 |
+| nodemailer | 6.4.16 | 10.6.10 |
+| pg | 8.5.1 | 8.23.1 |
+| qs | 6.5.2 | 6.17.2 |
+| react, react-dom | 18.2.0 | 19.3.1 |
+| vite | 5.4.11 | 8.4.4 |
+| @vitejs/plugin-react | 4.3.4 | 6.3.1 |
+| dompurify (new) | - | 3.5.2 |
+| node-serialize, serialize-javascript | 0.0.4, 3.1.0 | removed |
+
+Advisory databases change over time; re-run `npm audit` for today's result.

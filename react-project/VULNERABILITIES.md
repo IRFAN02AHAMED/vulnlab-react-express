@@ -6,6 +6,9 @@ planted, where, and what a dependency scanner is expected to say about it.
 > ⚠️ **Do not deploy this application. Do not run `npm audit fix`.** Both would invalidate the
 > test. The pinned versions and the committed `package-lock.json` *are* the fixture.
 
+> **Branch note:** sections 1-8 describe the original fixture on `prod`/`main`. This branch is `uat`
+> (medium level): section 9 lists what is fixed and what is still open here.
+
 ---
 
 ## 1. Why this sample exists
@@ -252,3 +255,50 @@ npm run dev       # UI on http://localhost:5173 (proxies /api to the server)
 
 The UI has a button per vulnerable endpoint so you can see the code paths execute. Bind to
 localhost only. Do not expose this to a network.
+
+---
+
+## 9. Status on the `uat` branch (medium)
+
+`npm audit`: **0 critical, 0 high, 5 moderate, 0 low** (was 5 critical, 11 high, 1 moderate, 3 low).
+
+### Fixed
+
+| Item | Fix |
+|---|---|
+| `node-serialize` `unserialize()` RCE (`GET /api/session`) | Package removed; session is `JSON.parse` of the payload and must be a plain object |
+| `ejs.render()` of a request-supplied template (`POST /api/render`) | Fixed server-side template; the request only supplies an escaped `name` |
+| `lodash.merge()` prototype pollution (`POST /api/preferences`) | Only the known preference keys are merged |
+| `jwt.verify()` without `algorithms` | `algorithms: ["HS256"]`, jsonwebtoken 9 |
+| SQL built from user input (`GET /api/search`) | Parameterized query |
+| SSRF via `axios.get(req.query.url)` (`GET /api/fetch`) | Host allow-list (`FETCH_ALLOWLIST`), http(s) only, redirects not followed |
+| `dangerouslySetInnerHTML` XSS (`src/preview.js`) | Handlebars, lodash template and marked output sanitized with DOMPurify |
+| Critical/high advisories in axios, handlebars, jsonwebtoken, lodash, marked, minimist, moment, express (and its transitive packages), vite/esbuild, serialize-javascript | Upgraded, see below |
+
+### Upgraded
+
+| Package | From | To |
+|---|---|---|
+| axios | 0.21.0 | 0.34.0 |
+| ejs | 3.1.6 | 3.1.7 |
+| express | 4.17.1 | 4.22.3 |
+| handlebars | 4.7.6 | 4.7.10 |
+| jsonwebtoken | 8.5.1 | 9.0.0 |
+| lodash | 4.17.15 | 4.18.0 |
+| marked | 0.3.6 | 4.0.10 |
+| minimist | 1.2.5 | 1.2.6 |
+| moment | 2.29.1 | 2.29.4 |
+| nodemailer | 6.4.16 | 10.0.6 |
+| qs | 6.5.2 | 6.5.3 |
+| serialize-javascript | 3.1.0 | 7.0.3 |
+| vite | 5.4.11 | 6.4.6 |
+| dompurify (new) | - | 3.5.0 |
+| node-serialize | 0.0.4 | removed |
+
+### Still open (medium/low)
+
+- Hard-coded `JWT_SECRET` in `server/index.js`
+- MD5 used as a signature in `legacyToken()`
+- Moderate advisories remaining in `ejs`, `moment`, `nodemailer`, `qs` and `serialize-javascript` (unused)
+- Browser-side axios config still built from `?opts=` and `?feed=` in `src/api-client.js`
+- `nodemailer` imported but `sendMail()` never called; `express` redirect helpers never called

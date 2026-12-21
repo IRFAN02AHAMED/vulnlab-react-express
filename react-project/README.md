@@ -7,6 +7,21 @@ to tell you whether a vulnerability is actually *reachable* in your code.
 > ⚠️ **Deliberately insecure. Local use only.** Never deploy this, never expose it to a network,
 > never copy its patterns. See [VULNERABILITIES.md](VULNERABILITIES.md) for the full list.
 
+## Branch levels
+
+The same app exists at three vulnerability levels, one per branch.
+
+| Branch | Level | State |
+|---|---|---|
+| `prod`, `main` | High | Original fixture: old pinned packages and every planted flaw |
+| `uat` | Medium | Critical/high advisories and code flaws fixed; moderate/low items left in place |
+| `dev` | None | Every dependency current, `npm audit` clean, every flaw in VULNERABILITIES.md fixed |
+
+**This branch is `uat` (medium).** Libraries were upgraded to the lowest versions with no critical or
+high advisory, and the injection, deserialization, SSRF, SQL, JWT and XSS flaws in the code are fixed.
+Hard-coded secret, MD5 token, `qs`/`minimist`/`moment`/`nodemailer` usage and the browser-side axios
+options remain. See [VULNERABILITIES.md](VULNERABILITIES.md) section 9 for the status of each item.
+
 ## Why not just a package.json?
 
 Because listing a vulnerable package proves nothing. The interesting question is whether your code
@@ -63,4 +78,4 @@ npm run audit:json        # regenerate audit-report.json
 Then point your scanner at this folder and compare against
 [VULNERABILITIES.md](VULNERABILITIES.md) § 6.
 
-**Never run `npm audit fix`** — it upgrades the pinned packages and destroys the fixture.
+**Never run `npm audit fix`** on `prod`/`main` — it upgrades the pinned packages and destroys the fixture.

@@ -1,11 +1,24 @@
 # vulnerable-react-sample
 
-A small React + Express storefront ("NovaShop") pinned to **deliberately old, known-vulnerable npm
-packages**. It exists to test dependency-vulnerability scanners — specifically, scanners that claim
+A small React + Express storefront ("NovaShop"). The `prod`/`main` branches pin **deliberately old,
+known-vulnerable npm packages**; this branch uses current, advisory-free versions. It exists to test dependency-vulnerability scanners — specifically, scanners that claim
 to tell you whether a vulnerability is actually *reachable* in your code.
 
-> ⚠️ **Deliberately insecure. Local use only.** Never deploy this, never expose it to a network,
-> never copy its patterns. See [VULNERABILITIES.md](VULNERABILITIES.md) for the full list.
+> This is the `dev` branch: the fully fixed version. The original vulnerable fixture lives on
+> `prod`/`main`. See [VULNERABILITIES.md](VULNERABILITIES.md) for what was planted and how it was fixed.
+
+## Branch levels
+
+The same app exists at three vulnerability levels, one per branch.
+
+| Branch | Level | State |
+|---|---|---|
+| `prod`, `main` | High | Original fixture: old pinned packages and every planted flaw |
+| `uat` | Medium | Critical/high advisories and code flaws fixed; moderate/low items left in place |
+| `dev` | None | Every dependency current, `npm audit` clean, every flaw in VULNERABILITIES.md fixed |
+
+**This branch is `dev` (no known vulnerabilities).** `npm audit` reports 0 vulnerabilities. The sections
+below describe the original fixture and the call paths it exercised; on this branch each of them is fixed.
 
 ## Why not just a package.json?
 
@@ -45,13 +58,15 @@ vulnerable-react-sample/
 ## Run it
 
 ```bash
+cp .env.example .env   # then replace the placeholder values
 npm install
-npm run server     # API  → http://localhost:4000
+set -a; . ./.env; set +a
+npm run server     # API  → http://localhost:4000 (needs JWT_SECRET and DATABASE_URL)
 npm run dev        # UI   → http://localhost:5173
 ```
 
-Trigger the browser-side sinks with a crafted URL, e.g.
-`http://localhost:5173/?banner=<p>{{user}}</p>&label=<span><%= user %></span>&notes=hello`.
+`GET /api/fetch` only calls hostnames listed in `FETCH_ALLOWLIST` (comma separated, empty blocks all).
+The `?banner=`, `?label=` and `?notes=` query values are rendered as escaped text or sanitized markdown.
 
 ## Scan it
 
@@ -63,4 +78,4 @@ npm run audit:json        # regenerate audit-report.json
 Then point your scanner at this folder and compare against
 [VULNERABILITIES.md](VULNERABILITIES.md) § 6.
 
-**Never run `npm audit fix`** — it upgrades the pinned packages and destroys the fixture.
+Expected result: `found 0 vulnerabilities`.

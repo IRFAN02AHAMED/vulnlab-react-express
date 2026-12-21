@@ -12,7 +12,10 @@
 
 import Handlebars from "handlebars";
 import _ from "lodash";
-import marked from "marked";
+import { marked } from "marked";
+import DOMPurify from "dompurify";
+
+const sanitize = (html) => DOMPurify.sanitize(html);
 
 // Attacker-controlled input: everything below comes from the query string.
 const params = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search);
@@ -24,7 +27,7 @@ const params = new URLSearchParams(typeof window === "undefined" ? "" : window.l
  */
 export function compileBanner(source) {
   const template = Handlebars.compile(source);
-  return template({ user: params.get("user") || "guest" });
+  return sanitize(template({ user: params.get("user") || "guest" }));
 }
 
 /**
@@ -34,7 +37,7 @@ export function compileBanner(source) {
  */
 export function compileLabel(source) {
   const render = _.template(source);
-  return render({ user: params.get("user") || "guest" });
+  return sanitize(render({ user: params.get("user") || "guest" }));
 }
 
 /**
@@ -43,7 +46,7 @@ export function compileLabel(source) {
  * into innerHTML without DOMPurify.
  */
 export function renderMarkdown(source) {
-  return marked(source);
+  return sanitize(marked(source));
 }
 
 // ---------------------------------------------------------------------------

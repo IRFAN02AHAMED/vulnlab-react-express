@@ -29,7 +29,7 @@ const ENDPOINTS = [
   {
     key: "session",
     title: "Restore session",
-    blurb: "GET /api/session - base64 payload passed to node-serialize unserialize()",
+    blurb: "GET /api/session - base64 JSON payload restored as the session",
     method: "GET",
     url: (v) => `/api/session?s=${encodeURIComponent(v)}`,
     placeholder: "eyJ1c2VyIjoiYWRhIn0=",
@@ -37,11 +37,11 @@ const ENDPOINTS = [
   {
     key: "render",
     title: "Render template",
-    blurb: "POST /api/render - request body is used as the ejs template source",
+    blurb: "POST /api/render - request body supplies the name rendered into a fixed ejs template",
     method: "POST",
     url: "/api/render",
-    placeholder: "<p>Hello <%= user.name %></p>",
-    body: (v) => JSON.stringify({ template: v }),
+    placeholder: "Ada",
+    body: (v) => JSON.stringify({ name: v }),
   },
 ];
 

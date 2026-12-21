@@ -14,7 +14,6 @@ import jwt from "jsonwebtoken";
 import axios from "axios";
 import ejs from "ejs";
 import qs from "qs";
-import serialize from "node-serialize";
 import minimist from "minimist";
 import moment from "moment";
 import Handlebars from "handlebars";
@@ -44,6 +43,24 @@ const app = express();
 app.use(express.json());
 
 const DEFAULT_PREFS = { theme: "light", locale: "en-GB", notifications: { email: true, sms: false } };
+const FETCH_ALLOWLIST = (process.env.FETCH_ALLOWLIST || "").split(",").filter(Boolean);
+
+const isPlainObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+
+/** Only the known preference keys survive; anything else (e.g. __proto__) is dropped. */
+function pickPrefs(body) {
+  const input = isPlainObject(body) ? body : {};
+  return { ..._.pick(input, ["theme", "locale"]), notifications: _.pick(input.notifications, ["email", "sms"]) };
+}
+
+function isAllowedUrl(value) {
+  try {
+    const url = new URL(String(value));
+    return ["http:", "https:"].includes(url.protocol) && FETCH_ALLOWLIST.includes(url.hostname);
+  } catch {
+    return false;
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Auth middleware. jwt.verify() is the vulnerable symbol for jsonwebtoken,
@@ -52,7 +69,7 @@ const DEFAULT_PREFS = { theme: "light", locale: "en-GB", notifications: { email:
 function requireAuth(req, res, next) {
   const token = String(req.headers.authorization || "").replace("Bearer ", "");
   try {
-    req.user = jwt.verify(token, JWT_SECRET);
+    req.user = jwt.verify(token, JWT_SECRET, { algorithms: ["HS256"] });
     next();
   } catch (err) {
     res.status(401).json({ error: "invalid token" });
@@ -64,9 +81,9 @@ function requireAuth(req, res, next) {
 // so a reachability engine can draw route -> handler -> vulnerable call.
 // ---------------------------------------------------------------------------
 
-/** lodash prototype pollution: req.body is merged straight into an object. */
+/** Only allow-listed preference keys from req.body are merged into the defaults. */
 function savePreferences(req, res) {
-  const prefs = _.merge({}, DEFAULT_PREFS, req.body);
+  const prefs = _.merge({}, DEFAULT_PREFS, pickPrefs(req.body));
   res.json({ saved: true, prefs, at: moment().format("YYYY-MM-DD HH:mm") });
 }
 
@@ -75,32 +92,39 @@ function getProfile(req, res) {
   res.json({ user: req.user, label: escapeLabel(req.user && req.user.name) });
 }
 
-/** axios SSRF: the caller chooses the URL the server will fetch. */
+/** Only hosts on FETCH_ALLOWLIST may be fetched; redirects are not followed. */
 function fetchRemote(req, res) {
-  const upstream = axios.get(req.query.url);
-  upstream
+  if (!isAllowedUrl(req.query.url)) return res.status(400).json({ error: "url not allowed" });
+  axios
+    .get(req.query.url, { maxRedirects: 0 })
     .then((r) => res.json({ status: r.status, bytes: String(r.data).length }))
     .catch(() => res.status(502).json({ error: "upstream failed" }));
 }
 
-/** ejs template injection: the template body itself comes from the request. */
+const GREETING_TEMPLATE = "<p>Hello <%= name %></p>";
+
+/** The template is fixed; the request only supplies the (escaped) name. */
 function renderTemplate(req, res) {
-  const html = ejs.render(req.body.template, { user: req.user || {} });
+  const html = ejs.render(GREETING_TEMPLATE, { name: String(isPlainObject(req.body) ? req.body.name ?? "guest" : "guest") });
   res.type("html").send(html);
 }
 
-/** node-serialize RCE: unserialize() executes functions embedded in the payload. */
+/** Sessions are plain JSON; anything that is not a JSON object is rejected. */
 function restoreSession(req, res) {
-  const raw = Buffer.from(String(req.query.s || ""), "base64").toString("utf8");
-  const session = serialize.unserialize(raw);
-  res.json({ session });
+  try {
+    const session = JSON.parse(Buffer.from(String(req.query.s || ""), "base64").toString("utf8"));
+    if (!isPlainObject(session)) throw new Error("not an object");
+    res.json({ session });
+  } catch {
+    res.status(400).json({ error: "invalid session" });
+  }
 }
 
-/** qs prototype pollution + SQL built by string concatenation. */
+/** qs query parsing + parameterized SQL. */
 function searchCatalog(req, res) {
   const params = qs.parse(req.url.split("?")[1] || "");
   pool
-    .query("SELECT id, name, price FROM products WHERE name LIKE '%" + params.q + "%'")
+    .query("SELECT id, name, price FROM products WHERE name LIKE $1", ["%" + String(params.q ?? "") + "%"])
     .then((r) => res.json(r.rows))
     .catch(() => res.json([]));
 }
